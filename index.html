@@ -1,0 +1,682 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+<title>Live Voice Translator</title>
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; -webkit-tap-highlight-color: transparent; }
+  :root {
+    --bg: #000;
+    --glass: rgba(255,255,255,0.08);
+    --glass-strong: rgba(255,255,255,0.14);
+    --text: #f5f5f7;
+    --muted: #8e8e93;
+    --blue: #0a84ff;
+    --red: #ff453a;
+    --green: #30d158;
+    --radius: 20px;
+  }
+  body {
+    font-family: -apple-system, BlinkMacSystemFont, "SF Pro Text", "Segoe UI", system-ui, sans-serif;
+    background: radial-gradient(circle at 50% 0%, #1c2540 0%, #000 60%);
+    color: var(--text); min-height: 100vh;
+    display: flex; justify-content: center; align-items: center; padding: 12px;
+    -webkit-font-smoothing: antialiased;
+  }
+  select, input, textarea, button { font-family: inherit; }
+  select { color-scheme: dark; }
+
+  /* Start screen */
+  .start-screen {
+    width: 100%; max-width: 400px; background: var(--glass); backdrop-filter: blur(30px); -webkit-backdrop-filter: blur(30px);
+    border-radius: 32px; padding: 40px 28px; text-align: center; box-shadow: 0 20px 60px rgba(0,0,0,0.5);
+  }
+  .start-screen h1 { font-size: 28px; font-weight: 700; margin-bottom: 24px; }
+  .input-group { margin-bottom: 18px; text-align: left; }
+  .input-group label { display: block; font-size: 13px; color: var(--muted); margin-bottom: 8px; }
+  .input-group input, .input-group select {
+    width: 100%; padding: 14px 16px; background: var(--glass); border: none; border-radius: 14px;
+    color: var(--text); font-size: 16px; outline: none;
+  }
+  .start-btn {
+    width: 100%; padding: 16px; border-radius: 14px; border: none; background: var(--blue);
+    color: #fff; font-size: 17px; font-weight: 600; cursor: pointer; margin-top: 6px;
+  }
+
+  /* Main app */
+  .phone-frame {
+    width: 100%; max-width: 400px; height: 840px; max-height: 98vh; background: rgba(12,12,14,0.92);
+    border-radius: 44px; display: none; flex-direction: column; overflow: hidden;
+    box-shadow: 0 30px 80px rgba(0,0,0,0.6);
+  }
+  .segmented {
+    display: flex; gap: 4px; margin: 14px 16px 6px; padding: 4px; background: rgba(118,118,128,0.24); border-radius: 12px;
+  }
+  .segmented button {
+    flex: 1; border: none; background: transparent; color: var(--text); padding: 8px 4px; border-radius: 9px;
+    font-size: 13px; font-weight: 600; cursor: pointer;
+  }
+  .segmented button.active { background: rgba(255,255,255,0.22); }
+  .view-container { flex: 1; display: flex; flex-direction: column; overflow: hidden; }
+
+  .status { font-size: 13px; color: var(--muted); min-height: 18px; text-align: center; padding: 6px 14px; }
+  .status.err { color: var(--red); }
+
+  /* Call UI */
+  .call-header { padding: 8px 16px 0; }
+  .lang-pill {
+    background: var(--glass); border-radius: 999px; padding: 6px 10px; display: flex; align-items: center; justify-content: space-between; gap: 6px;
+  }
+  .lang-pill select { background: transparent; color: var(--text); border: none; outline: none; font-weight: 600; font-size: 14px; max-width: 42%; }
+  .swap-btn { background: none; border: none; color: var(--blue); font-size: 20px; cursor: pointer; padding: 4px 8px; }
+
+  .settings-row { display: flex; justify-content: center; gap: 10px; margin-top: 12px; flex-wrap: wrap; }
+  .chip-select {
+    background: var(--glass); color: var(--text); border: none; border-radius: 999px; padding: 7px 12px;
+    font-size: 13px; outline: none; max-width: 170px;
+  }
+
+  .call-info { text-align: center; padding: 10px 0 4px; }
+  .call-info h2 { font-size: 22px; font-weight: 700; }
+  .timer { font-size: 13px; color: var(--muted); margin-top: 2px; }
+  .live-cap { min-height: 22px; font-size: 15px; color: var(--blue); padding: 0 20px; text-align: center; }
+
+  .call-transcript { flex: 1; overflow-y: auto; padding: 8px 16px; display: flex; flex-direction: column; gap: 10px; }
+  .call-bubble { background: var(--glass); border-radius: 18px; padding: 12px 14px; }
+  .bubble-meta { font-size: 11px; color: var(--muted); margin-bottom: 4px; }
+  .bubble-orig { font-size: 15px; color: var(--muted); margin-bottom: 4px; }
+  .bubble-trans { font-size: 17px; font-weight: 600; color: var(--blue); }
+  .clear-hist-btn {
+    background: var(--glass); color: var(--red); padding: 6px 12px; border-radius: 999px; border: none; font-size: 12px; font-weight: 600; cursor: pointer; margin-top: 8px;
+  }
+
+  /* Waveform */
+  .wave-badge {
+    background: var(--glass); border-radius: 20px; padding: 10px 14px; margin: 8px 20px; display: flex; flex-direction: column; align-items: center;
+  }
+  .wave-bars { display: flex; gap: 3px; height: 18px; align-items: center; }
+  .bar { width: 3px; background: var(--blue); border-radius: 2px; height: 4px; }
+  .wave-badge.active .bar { animation: wave 0.8s infinite alternate; }
+  @keyframes wave { 0% { height: 4px; } 100% { height: 18px; } }
+  .wave-caption { font-size: 12px; color: var(--muted); margin-top: 4px; }
+
+  /* Bottom controls */
+  .bottom-bar { padding: 14px 16px 20px; display: flex; flex-direction: column; align-items: center; gap: 14px; }
+  .ctrl-row { display: flex; gap: 48px; }
+  .ctrl-item { text-align: center; }
+  .ctrl-btn {
+    width: 56px; height: 56px; border-radius: 50%; border: none; background: var(--glass-strong); color: var(--text); font-size: 20px; cursor: pointer;
+  }
+  .ctrl-btn.active { background: var(--red); }
+  .ctrl-item p { font-size: 11px; color: var(--muted); margin-top: 6px; }
+  .call-btn {
+    width: 72px; height: 72px; border-radius: 50%; border: none; background: var(--red); color: #fff; font-size: 26px; cursor: pointer;
+    box-shadow: 0 8px 24px rgba(255,69,58,0.4);
+  }
+  .call-btn.start { background: var(--green); transform: rotate(135deg); box-shadow: 0 8px 24px rgba(48,209,88,0.4); }
+
+  /* Translate view */
+  .gt-view { padding: 14px 16px; display: flex; flex-direction: column; gap: 12px; }
+  .gt-card { background: var(--glass); border-radius: var(--radius); padding: 14px 16px; }
+  .gt-card.out { background: rgba(10,132,255,0.16); }
+  .gt-card select { background: transparent; color: var(--text); border: none; margin-bottom: 8px; font-weight: 600; font-size: 14px; outline: none; }
+  .gt-card.out select { color: var(--blue); }
+  .gt-textarea { width: 100%; background: transparent; border: none; color: var(--text); font-size: 18px; outline: none; resize: none; min-height: 80px; }
+  .row { display: flex; justify-content: space-between; align-items: center; gap: 8px; }
+  .round-btn { width: 42px; height: 42px; border-radius: 50%; border: none; background: var(--blue); color: #fff; cursor: pointer; font-size: 16px; }
+  .round-btn.plain { background: var(--glass-strong); }
+  .ghost-btn { background: none; border: none; color: var(--blue); font-size: 13px; cursor: pointer; padding: 4px 6px; }
+
+  /* Tutor view */
+  .tutor-view { padding: 18px 16px; text-align: center; }
+  .tutor-view select { padding: 10px 14px; border-radius: 999px; background: var(--glass); color: var(--text); border: none; font-size: 14px; outline: none; }
+  .tutor-card { background: var(--glass); border-radius: 26px; padding: 26px 20px; margin-top: 14px; }
+  .tutor-card .sentence { font-size: 21px; font-weight: 700; }
+  .tutor-card .hint { color: var(--muted); margin-top: 6px; font-size: 14px; }
+  .tutor-score {
+    display: none; background: rgba(48,209,88,0.16); padding: 12px; border-radius: 14px; color: var(--green); font-weight: 600; white-space: pre-line; margin-top: 14px;
+  }
+  .next-btn { margin-top: 18px; padding: 10px 20px; border-radius: 999px; border: none; background: var(--glass-strong); color: var(--text); font-size: 14px; font-weight: 600; cursor: pointer; }
+</style>
+</head>
+<body>
+
+<!-- Start screen -->
+<div class="start-screen" id="startScreen">
+  <h1>Live Translator</h1>
+  <div class="input-group">
+    <label for="userName">Your name</label>
+    <input type="text" id="userName" placeholder="Enter your name" maxlength="40" />
+  </div>
+  <div class="input-group">
+    <label for="userLang">My language</label>
+    <select id="userLang"></select>
+  </div>
+  <button class="start-btn" onclick="startApp()">Start</button>
+  <p class="status" style="margin-top:14px;">Mic runs only during the call. Chrome or Edge works best.</p>
+</div>
+
+<!-- Main app -->
+<div class="phone-frame" id="mainApp">
+  <div class="segmented">
+    <button class="active" id="t1" onclick="tab('call')">Live Call</button>
+    <button id="t2" onclick="tab('gt')">Translate</button>
+    <button id="t3" onclick="tab('tutor')">AI Tutor</button>
+  </div>
+
+  <!-- CALL -->
+  <div class="view-container" id="vCall">
+    <div class="call-header">
+      <div class="lang-pill">
+        <select id="cFrom" aria-label="Speaking language"></select>
+        <button class="swap-btn" onclick="swapLangs()" title="Swap languages" aria-label="Swap languages">⇄</button>
+        <select id="cTo" aria-label="Translate into" onchange="populateVoices()"></select>
+      </div>
+      <div class="settings-row">
+        <select id="vChar" class="chip-select" aria-label="Tone"></select>
+        <select id="voiceSel" class="chip-select" aria-label="Voice"></select>
+      </div>
+    </div>
+    <div class="call-info">
+      <h2 id="greet">Hello!</h2>
+      <p class="timer" id="timer">00:00 · Idle</p>
+      <button class="clear-hist-btn" onclick="clearCallHistory()">Clear history</button>
+    </div>
+    <p class="live-cap" id="liveCap"></p>
+    <div class="call-transcript" id="transcript"></div>
+    <div class="wave-badge" id="wBox">
+      <div class="wave-bars"><div class="bar"></div><div class="bar"></div><div class="bar"></div><div class="bar"></div><div class="bar"></div></div>
+      <p class="wave-caption" id="waveCaption">Ready</p>
+    </div>
+    <p class="status" id="status"></p>
+    <div class="bottom-bar">
+      <div class="ctrl-row">
+        <div class="ctrl-item"><button class="ctrl-btn" id="mMute" onclick="toggleMute()" aria-label="Mute">🎙️</button><p>Mute</p></div>
+        <div class="ctrl-item"><button class="ctrl-btn active" id="mSpk" onclick="spkToggle()" aria-label="Speaker">🔊</button><p>Speaker</p></div>
+      </div>
+      <button class="call-btn" id="cBtn" onclick="toggleCall()" aria-label="Start or end call">📞</button>
+    </div>
+  </div>
+
+  <!-- TRANSLATE -->
+  <div class="view-container" id="vGt" style="display:none;">
+    <div class="gt-view">
+      <div class="gt-card">
+        <select id="gFrom" aria-label="Input language"></select>
+        <textarea class="gt-textarea" id="gIn" placeholder="Type or speak here..."></textarea>
+        <div class="row">
+          <button class="round-btn" id="gMic" onclick="gtMic()" aria-label="Speak">🎙️</button>
+          <div>
+            <button class="ghost-btn" onclick="gtTranslateTyped()">Translate</button>
+            <button class="ghost-btn" onclick="copyText('gIn')">Copy</button>
+          </div>
+        </div>
+      </div>
+      <div class="gt-card out">
+        <select id="gTo" aria-label="Output language"></select>
+        <textarea class="gt-textarea" id="gOut" readonly placeholder="Translation will appear here..."></textarea>
+        <div class="row">
+          <button class="round-btn plain" onclick="speakText(document.getElementById('gOut').value, document.getElementById('gTo').value)" aria-label="Play translation">🔊</button>
+          <button class="ghost-btn" onclick="copyText('gOut')">Copy</button>
+        </div>
+      </div>
+      <p class="status" id="gtStatus"></p>
+    </div>
+  </div>
+
+  <!-- TUTOR -->
+  <div class="view-container" id="vTutor" style="display:none;">
+    <div class="tutor-view">
+      <select id="tLvl" onchange="loadPrac()" aria-label="Level">
+        <option value="basic">Basic</option>
+        <option value="inter">Intermediate</option>
+        <option value="adv">Advanced</option>
+      </select>
+      <div class="tutor-card">
+        <p class="sentence" id="tEng"></p>
+        <p class="hint" id="tHint"></p>
+        <div class="row" style="justify-content:center;gap:16px;margin-top:20px;">
+          <button class="ctrl-btn" onclick="tutorListenModel()" aria-label="Hear model sentence">🔊</button>
+          <button onclick="tutorMic()" id="tMic" class="round-btn" style="width:68px;height:68px;font-size:24px;" aria-label="Speak">🎙️</button>
+        </div>
+        <div id="tScore" class="tutor-score"></div>
+      </div>
+      <button onclick="loadPrac()" class="next-btn">Next sentence</button>
+      <p class="status" id="tStatus"></p>
+    </div>
+  </div>
+</div>
+
+<script>
+const LANGS = [
+  {c:"hi-IN", n:"Hindi",             e:"🇮🇳"},
+  {c:"en-IN", n:"English (Indian)",  e:"🇮🇳"},
+  {c:"en-US", n:"English (US)",      e:"🇺🇸"},
+  {c:"ru-RU", n:"Russian",           e:"🇷🇺"},
+  {c:"es-ES", n:"Spanish",           e:"🇪🇸"},
+  {c:"fr-FR", n:"French",            e:"🇫🇷"}
+];
+
+// Tones: name plus pitch and speed. Browser speech can't apply real audio effects,
+// so each tone is a pitch + rate preset.
+const TONES = [
+  {n:"Normal", p:1.0, r:1.00},
+  {n:"Deep",   p:0.8, r:0.95},
+  {n:"Bright", p:1.3, r:1.05},
+  {n:"Robot",  p:0.7, r:0.85},
+  {n:"Slow",   p:1.0, r:0.75}
+];
+
+const PRAC = {
+  basic: [{e:"How are you?", h:"Greeting"}, {e:"My name is Sameer.", h:"Introduce yourself"}],
+  inter: [{e:"Can you help me with this?", h:"Asking for help"}],
+  adv:   [{e:"Consistency is the key to success.", h:"Proverb-style statement"}]
+};
+
+const $ = id => document.getElementById(id);
+const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
+
+let userName = "Friend", isCall = false, isMute = false, isSpeaker = true;
+let rec = null, listening = false, lastRecErr = "";
+let ttsQueue = 0;                 // number of utterances queued or playing
+let ignoreUntil = 0;              // mic results are ignored until this time (to avoid echo)
+let recentSpoken = [];            // recently spoken translations, used to detect echo
+let callStart = 0, timerId = null, watchdogId = null, curT = null;
+let utterChain = Promise.resolve();   // utterances ko order me process karne ke liye
+
+/* ---------- helpers ---------- */
+function setStatus(msg, isErr = false, id = "status") {
+  const el = $(id); el.textContent = msg; el.classList.toggle("err", isErr);
+}
+function langName(code) { const l = LANGS.find(x => x.c === code); return l ? l.n : code; }
+function needSR() {
+  if (SR) return true;
+  setStatus("Speech recognition is not supported in this browser. Please use Chrome or Edge.", true);
+  return false;
+}
+function currentTone() { return TONES[$("vChar").selectedIndex] || TONES[0]; }
+
+/* Voices for a language: exact match first, then same language family.
+   If no English (India) voice is installed, a Hindi (India) voice is used,
+   which reads English with an Indian accent. */
+function voicesFor(lang) {
+  const vs = speechSynthesis.getVoices();
+  const norm = v => v.lang.replace("_", "-");
+  const fam = lang.split("-")[0];
+  const exact = vs.filter(v => norm(v) === lang);
+  const family = vs.filter(v => norm(v).split("-")[0] === fam && !exact.includes(v));
+  let fallback = [];
+  if (lang === "en-IN") fallback = vs.filter(v => norm(v) === "hi-IN");
+  return [...exact, ...family, ...fallback];
+}
+function pickVoice(lang) { return voicesFor(lang)[0] || null; }
+
+function chosenVoice(lang) {
+  const name = $("voiceSel").value;
+  if (name) {
+    const v = speechSynthesis.getVoices().find(x => x.name === name);
+    if (v) return v;
+  }
+  return pickVoice(lang);
+}
+
+/* Voice name only, e.g. "David", "Zira" */
+function shortVoiceName(v) {
+  return v.name.replace(/^Microsoft\s+/, "").replace(/^Google\s+/, "").replace(/\s*\(.*\)$/, "").trim();
+}
+
+function populateVoices() {
+  if (!("speechSynthesis" in window)) return;
+  const lang = $("cTo").value;
+  const sel = $("voiceSel");
+  const prev = sel.value;
+  const list = voicesFor(lang);
+  sel.replaceChildren();
+  if (!list.length) sel.add(new Option("Default", ""));
+  list.forEach(v => sel.add(new Option(shortVoiceName(v), v.name)));
+  if (prev && [...sel.options].some(o => o.value === prev)) sel.value = prev;
+}
+
+function populateTones() {
+  const sel = $("vChar");
+  sel.replaceChildren();
+  TONES.forEach(t => sel.add(new Option(t.n, t.n)));
+}
+
+/* ---------- setup ---------- */
+function fillSelects() {
+  ["userLang", "cFrom", "cTo", "gFrom", "gTo"].forEach(id => {
+    const el = $(id);
+    LANGS.forEach(l => el.add(new Option(l.e + " " + l.n, l.c)));
+  });
+  $("userLang").value = "hi-IN";
+  $("cFrom").value = "hi-IN";
+  $("cTo").value = "en-IN";
+  $("gFrom").value = "hi-IN";
+  $("gTo").value = "en-IN";
+}
+fillSelects();
+populateTones();
+if ("speechSynthesis" in window) {
+  speechSynthesis.onvoiceschanged = populateVoices;   // voices load asynchronously
+  populateVoices();
+}
+
+function startApp() {
+  userName = $("userName").value.trim() || "Friend";
+  $("greet").textContent = "Hello, " + userName + "!";
+  $("cFrom").value = $("userLang").value;
+  $("startScreen").style.display = "none";
+  $("mainApp").style.display = "flex";
+  beginCall();
+}
+
+function tab(name) {
+  const map = { call: ["vCall", "t1"], gt: ["vGt", "t2"], tutor: ["vTutor", "t3"] };
+  Object.entries(map).forEach(([k, [view, btn]]) => {
+    $(view).style.display = k === name ? "flex" : "none";
+    $(btn).classList.toggle("active", k === name);
+  });
+  if (name === "tutor") loadPrac();
+}
+
+/* ---------- translation ---------- */
+async function translate(text, from, to) {
+  const f = from.split("-")[0], t = to.split("-")[0];
+  if (!text.trim()) return { ok: true, text: "" };
+  if (f === t) return { ok: true, text };
+  const url = `https://translate.googleapis.com/translate_a/single?client=gtx&sl=${f}&tl=${t}&dt=t&q=${encodeURIComponent(text)}`;
+  try {
+    const r = await fetch(url);
+    if (!r.ok) throw new Error("HTTP " + r.status);
+    const d = await r.json();
+    return { ok: true, text: d[0].map(p => p[0]).join("") };
+  } catch (e) {
+    return { ok: false, text: "" };
+  }
+}
+
+/* ---------- speech out ---------- */
+function speak(text, lang, onDone) {
+  if (!text || !isSpeaker || !("speechSynthesis" in window)) { if (onDone) onDone(); return; }
+  const tone = currentTone();
+  const u = new SpeechSynthesisUtterance(text);
+  u.lang = lang;
+  u.voice = chosenVoice(lang);
+  u.pitch = tone.p;
+  u.rate = tone.r;
+  ttsQueue++;
+  recentSpoken.push({ text, t: Date.now() });
+  recentSpoken = recentSpoken.slice(-6);
+  u.onstart = () => stopListening();          // mic off, so the app doesn't hear its own voice
+  const done = () => {
+    ttsQueue = Math.max(0, ttsQueue - 1);
+    ignoreUntil = Date.now() + 1800;          // wait for speaker echo to fade
+    if (onDone) onDone();
+  };
+  u.onend = done;
+  u.onerror = done;
+  speechSynthesis.speak(u);                  // queued, not cancelled, so turns don't cut each other off
+}
+function speakText(text, lang) { if (text) speak(text, lang); }
+
+/* ---------- call: listening ---------- */
+function startListening() {
+  if (!SR || !isCall || isMute || listening || ttsQueue > 0) return;
+  if (Date.now() < ignoreUntil) return;       // watchdog will retry within about a second
+
+  rec = new SR();
+  rec.continuous = true;
+  rec.interimResults = true;
+  rec.lang = $("cFrom").value;
+  lastRecErr = "";
+
+  rec.onstart = () => {
+    listening = true;
+    $("wBox").classList.add("active");
+    $("waveCaption").textContent = "Listening — " + langName(rec.default lang);
+  };
+  rec.onresult = e => {
+    let finalTxt = "", interim = "";
+    for (let i = e.resultIndex; i < e.results.length; i++) {
+      const r = e.results[i];
+      if (r.isFinal) finalTxt += r[0].transcript; else interim += r[0].transcript;
+    }
+    $("liveCap").textContent = finalTxt ? "" : interim;
+    const said = finalTxt.trim();
+    if (said && Date.now() >= ignoreUntil && !isEcho(said)) {
+      // Ek ke baad ek process hon, taaki translation/bolne ka order na bigde
+      utterChain = utterChain.then(() => handleUtterance(said));
+    }
+  };
+  rec.onerror = e => {
+    lastRecErr = e.error;
+    if (e.error === "not-allowed" || e.error === "service-not-allowed") {
+      setStatus("Microphone permission denied. Allow mic access in the browser and try again.", true);
+      endCall();
+    } else if (e.error === "network") {
+      setStatus("Network issue. Check your internet, mic will restart...", true);
+    }
+    // "no-speech" and "aborted" are normal; onend restarts the mic
+  };
+  rec.onend = () => {
+    listening = false;
+    rec = null;
+    $("wBox").classList.remove("active");
+    // Chrome stops the session after silence or on some errors, so restart it right away
+    if (isCall && !isMute) setTimeout(startListening, lastRecErr === "network" ? 800 : 120);
+  };
+  try { rec.start(); } catch (e) { listening = false; rec = null; }
+}
+
+function stopListening() {
+  const r = rec;
+  rec = null;
+  listening = false;
+  if (r) { r.onend = null; r.onerror = null; try { r.abort(); } catch (e) {} }
+  $("wBox").classList.remove("active");
+  $("liveCap").textContent = "";
+}
+
+/* Watchdog: while the call is active and not muted, keep the mic listening */
+function startWatchdog() {
+  clearInterval(watchdogId);
+  watchdogId = setInterval(() => {
+    if (isCall && !isMute && !listening && ttsQueue === 0) startListening();
+  }, 1000);
+}
+function stopWatchdog() { clearInterval(watchdogId); watchdogId = null; }
+
+/* ---------- call: utterances ---------- */
+function addBubble(orig, from, to) {
+  const area = $("transcript");
+  const b = document.createElement("div");
+  b.className = "call-bubble";
+  const meta = document.createElement("div");
+  meta.className = "bubble-meta";
+  meta.textContent = `${langName(from)} → ${langName(to)} · ${new Date().toLocaleTimeString()}`;
+  const o = document.createElement("p"); o.className = "bubble-orig"; o.textContent = orig;
+  const t = document.createElement("p"); t.className = "bubble-trans"; t.textContent = "…";
+  b.append(meta, o, t);
+  area.appendChild(b);
+  area.scrollTop = area.scrollHeight;
+  return t;
+}
+
+async function handleUtterance(text) {
+  const from = $("cFrom").value, to = $("cTo").value;
+  const transEl = addBubble(text, from, to);
+  const res = await translate(text, from, to);
+  if (!res.ok) {
+    transEl.textContent = "⚠️ Translation failed (check your internet)";
+    setStatus("Could not reach the translation service.", true);
+    return;
+  }
+  transEl.textContent = res.text;
+  speak(res.text, to);
+}
+
+function swapLangs() {
+  const a = $("cFrom").value;
+  $("cFrom").value = $("cTo").value;
+  $("cTo").value = a;
+  populateVoices();
+  if (isCall) { stopListening(); startListening(); }
+}
+
+/* Kya ye text hamari hi bolI hui awaaz (echo) hai? */
+function isEcho(text) {
+  // Chhote jawab ("yes", "ok") ko echo na samjhein — sirf lambe vakya check karein
+  if (normWords(text).length < 4) return false;
+  const now = Date.now();
+  return recentSpoken.some(s => now - s.t < 20000 && accuracy(text, s.text) >= 60);
+}
+
+/* ---------- call: controls ---------- */
+function toggleCall() { isCall ? endCall() : beginCall(); }
+
+function beginCall() {
+  if (!needSR()) return;
+  isCall = true;
+  isMute = false;
+  $("mMute").classList.remove("active");
+  callStart = Date.now();
+  $("cBtn").classList.remove("start");
+  clearInterval(timerId);
+  timerId = setInterval(updateTimer, 1000);
+  updateTimer();
+  setStatus("Connected — go ahead and speak");
+  startListening();
+  startWatchdog();
+}
+
+function endCall() {
+  isCall = false;
+  clearInterval(timerId);
+  stopWatchdog();
+  stopListening();
+  if ("speechSynthesis" in window) speechSynthesis.cancel();
+  ttsQueue = 0;
+  $("cBtn").classList.add("start");
+  $("timer").textContent = "Call ended";
+  setStatus("Call ended");
+}
+
+function updateTimer() {
+  const s = Math.floor((Date.now() - callStart) / 1000);
+  const mm = String(Math.floor(s / 60)).padStart(2, "0");
+  const ss = String(s % 60).padStart(2, "0");
+  $("timer").textContent = `${mm}:${ss} · Active`;
+}
+
+function toggleMute() {
+  isMute = !isMute;
+  $("mMute").classList.toggle("active", isMute);
+  if (isMute) {
+    stopListening();
+    setStatus("Muted — mic is off");
+  } else if (isCall) {
+    setStatus("Mic is on, go ahead");
+    startListening();
+  }
+}
+
+function spkToggle() {
+  isSpeaker = !isSpeaker;
+  $("mSpk").classList.toggle("active", !isSpeaker);
+  $("mSpk").textContent = isSpeaker ? "🔊" : "🔇";
+  if (!isSpeaker && "speechSynthesis" in window) { speechSynthesis.cancel(); ttsQueue = 0; }
+}
+
+function clearCallHistory() { $("transcript").replaceChildren(); }
+
+/* ---------- translate tab ---------- */
+function gtMic() {
+  if (!needSR()) return;
+  const r = new SR();
+  r.lang = $("gFrom").value;
+  r.interimResults = false;
+  r.maxAlternatives = 1;
+  $("gMic").style.background = "var(--red)";
+  setStatus("Listening...", false, "gtStatus");
+  r.onresult = e => {
+    const t = e.results[0][0].transcript;
+    $("gIn").value = t;
+    gtTranslate(t);
+  };
+  r.onerror = e => setStatus("Could not hear you: " + e.error, true, "gtStatus");
+  r.onend = () => { $("gMic").style.background = ""; };
+  try { r.start(); } catch (e) { $("gMic").style.background = ""; }
+}
+
+async function gtTranslate(text) {
+  const res = await translate(text, $("gFrom").value, $("gTo").value);
+  if (!res.ok) { $("gOut").value = ""; setStatus("Translation failed. Check your internet.", true, "gtStatus"); return; }
+  $("gOut").value = res.text;
+  setStatus("", false, "gtStatus");
+  speak(res.text, $("gTo").value);
+}
+function gtTranslateTyped() { const t = $("gIn").value.trim(); if (t) gtTranslate(t); }
+
+function copyText(id) {
+  const v = $(id).value;
+  if (!navigator.clipboard) { setStatus("Clipboard is not available.", true, "gtStatus"); return; }
+  navigator.clipboard.writeText(v).then(
+    () => setStatus("Copied", false, "gtStatus"),
+    () => setStatus("Copy failed.", true, "gtStatus")
+  );
+}
+
+/* ---------- tutor ---------- */
+function loadPrac() {
+  const list = PRAC[$("tLvl").value];
+  curT = list[Math.floor(Math.random() * list.length)];
+  $("tEng").textContent = curT.e;
+  $("tHint").textContent = curT.h;
+  $("tScore").style.display = "none";
+  setStatus("", false, "tStatus");
+}
+
+function tutorListenModel() { if (curT) speak(curT.e, "en-IN"); }
+
+function normWords(s) {
+  return s.toLowerCase().replace(/[^a-z0-9\s]/g, " ").split(/\s+/).filter(Boolean);
+}
+function editDistance(a, b) {
+  const m = a.length, n = b.length;
+  const dp = Array.from({ length: m + 1 }, (_, i) => { const row = new Array(n + 1).fill(0); row[0] = i; return row; });
+  for (let j = 0; j <= n; j++) dp[0][j] = j;
+  for (let i = 1; i <= m; i++)
+    for (let j = 1; j <= n; j++)
+      dp[i][j] = Math.min(dp[i - 1][j] + 1, dp[i][j - 1] + 1, dp[i - 1][j - 1] + (a[i - 1] === b[j - 1] ? 0 : 1));
+  return dp[m][n];
+}
+function accuracy(said, target) {
+  const A = normWords(said), B = normWords(target);
+  if (!B.length) return 0;
+  const d = editDistance(A, B);
+  return Math.max(0, Math.round((1 - d / Math.max(A.length, B.length)) * 100));
+}
+
+function tutorMic() {
+  if (!needSR() || !curT) return;
+  const r = new SR();
+  r.lang = "en-IN";
+  r.interimResults = false;
+  $("tMic").style.background = "var(--red)";
+  r.onresult = e => {
+    const said = e.results[0][0].transcript;
+    const score = accuracy(said, curT.e);
+    const box = $("tScore");
+    box.textContent = `You said: "${said}"\nAccuracy: ${score}%`;
+    box.style.display = "block";
+    box.style.color = score >= 80 ? "var(--green)" : "#ffd60a";
+  };
+  r.onerror = e => setStatus("Could not hear you: " + e.error, true, "tStatus");
+  r.onend = () => { $("tMic").style.background = ""; };
+  try { r.start(); } catch (e) { $("tMic").style.background = ""; }
+}
+</script>
+</body>
+</html>
