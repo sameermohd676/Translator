@@ -398,26 +398,46 @@ async function translate(text, from, to) {
 }
 
 /* ---------- speech out ---------- */
+const activeUtterances = [];   // Chrome bug se bachne ke liye reference zinda rakhte hain
+
 function speak(text, lang, onDone) {
   if (!text || !isSpeaker || !("speechSynthesis" in window)) { if (onDone) onDone(); return; }
   const tone = currentTone();
-  const u = new SpeechSynthesisUtterance(text);
-  u.lang = lang;
-  u.voice = chosenVoice(lang);
-  u.pitch = tone.p;
-  u.rate = tone.r;
-  ttsQueue++;
+  // Lambe text ko sentence-wise bolo (Chrome lambi awaaz beech me rok deta hai)
+  const chunks = (text.match(/[^.!?]+[.!?]*/g) || [text]).map(s => s.trim()).filter(Boolean);
   recentSpoken.push({ text, t: Date.now() });
   recentSpoken = recentSpoken.slice(-6);
-  u.onstart = () => stopListening();          // mic off, so the app doesn't hear its own voice
-  const done = () => {
-    ttsQueue = Math.max(0, ttsQueue - 1);
-    ignoreUntil = Date.now() + 1800;          // wait for speaker echo to fade
-    if (onDone) onDone();
-  };
-  u.onend = done;
-  u.onerror = done;
-  speechSynthesis.speak(u);                  // queued, not cancelled, so turns don't cut each other off
+
+  const voice = chosenVoice(lang);
+  if (!voice && speechSynthesis.getVoices().length === 0) {
+    setStatus("Voices abhi load ho rahi hain, thodi der baad try karein.", true);
+  }
+  speechSynthesis.resume();                  // kabhi-kabhi Chrome speech pause kar deta hai
+
+  chunks.forEach((chunk, idx) => {
+    const u = new SpeechSynthesisUtterance(chunk);
+    u.voice = voice;
+    u.lang = voice ? voice.lang : lang;      // voice ki language hi use ho, warna pronunciation bigadta hai
+    u.pitch = tone.p;
+    u.rate = tone.r;
+    ttsQueue++;
+    activeUtterances.push(u);
+    const last = idx === chunks.length - 1;
+    const done = () => {
+      ttsQueue = Math.max(0, ttsQueue - 1);
+      const i = activeUtterances.indexOf(u);
+      if (i >= 0) activeUtterances.splice(i, 1);
+      ignoreUntil = Date.now() + 2500;       // speaker ki gunj khatam hone tak mic ignore
+      if (last && onDone) onDone();
+    };
+    u.onstart = () => stopListening();       // mic band, taaki app apni hi awaaz na sune
+    u.onend = done;
+    u.onerror = e => {
+      if (e.error !== "interrupted" && e.error !== "canceled") setStatus("Voice error: " + e.error, true);
+      done();
+    };
+    speechSynthesis.speak(u);                // queue me jaata hai, cancel nahi hota
+  });
 }
 function speakText(text, lang) { if (text) speak(text, lang); }
 
@@ -435,7 +455,7 @@ function startListening() {
   rec.onstart = () => {
     listening = true;
     $("wBox").classList.add("active");
-    $("waveCaption").textContent = "Listening — " + langName(rec.default lang);
+    $("waveCaption").textContent = "Listening — " + langName(rec.lang);
   };
   rec.onresult = e => {
     let finalTxt = "", interim = "";
